@@ -1,0 +1,1 @@
+{"description":"SENJA GP — 12 racers, 4 sunset circuits, 10 position-weighted items, 3-stage drift turbo, slipstream, rocket start, cup + ghost time trial","license":"MIT","name":"senja-gp","private":true,"scripts":{"start":"node serve.ts","test":"node test/sim.test.mjs"},"type":"module","version":"1.0.0"}
