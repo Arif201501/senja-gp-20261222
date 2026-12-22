@@ -120,9 +120,12 @@ export class Renderer {
     this._karts(ctx, race, atSL, opts);
     this._weather(ctx, race);
     // Sunset grade + vignette.
-    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(10,4,24,0.38)');
+    if (!this._vignette) {
+      this._vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+      this._vignette.addColorStop(0, 'rgba(0,0,0,0)');
+      this._vignette.addColorStop(1, 'rgba(10,4,24,0.38)');
+    }
+    const vg = this._vignette;
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     if (p.boostT > 0 && race.phase === 'race') this._speedLines(ctx);
     if (!opts.noHud) this._hud(ctx, race, opts);
@@ -132,17 +135,28 @@ export class Renderer {
 
   _sky(ctx, race, heading) {
     const c = race.circuit;
-    const grad = ctx.createLinearGradient(0, 0, 0, H * 0.62);
-    grad.addColorStop(0, c.sky[0]); grad.addColorStop(0.45, c.sky[1]);
-    grad.addColorStop(0.78, c.sky[2]); grad.addColorStop(1, c.sky[3]);
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    if (!this._skyGrad || this._skyGradId !== c.id) {
+      this._skyGradId = c.id;
+      this._skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+      this._skyGrad.addColorStop(0, c.sky[0]); this._skyGrad.addColorStop(0.45, c.sky[1]);
+      this._skyGrad.addColorStop(0.78, c.sky[2]); this._skyGrad.addColorStop(1, c.sky[3]);
+    }
+    ctx.fillStyle = this._skyGrad; ctx.fillRect(0, 0, W, H);
     // Sun / moon disc drifts against heading.
     const sunX = W / 2 + Math.sin(heading * 0.9 + 0.6) * W * 0.34;
     const sunY = H * 0.30;
-    const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 190);
-    glow.addColorStop(0, c.sun); glow.addColorStop(0.25, 'rgba(255,190,90,0.45)');
-    glow.addColorStop(1, 'rgba(255,150,60,0)');
-    ctx.fillStyle = glow; ctx.fillRect(sunX - 200, sunY - 200, 400, 400);
+    if (!this._sunGlow || this._sunGlowId !== c.id) {
+      this._sunGlowId = c.id;
+      const sprite = document.createElement('canvas');
+      sprite.width = sprite.height = 400;
+      const g = sprite.getContext('2d');
+      const glow = g.createRadialGradient(200, 200, 8, 200, 200, 190);
+      glow.addColorStop(0, c.sun); glow.addColorStop(0.25, 'rgba(255,190,90,0.45)');
+      glow.addColorStop(1, 'rgba(255,150,60,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, 400, 400);
+      this._sunGlow = sprite;
+    }
+    ctx.drawImage(this._sunGlow, sunX - 200, sunY - 200);
     ctx.fillStyle = c.sun;
     ctx.beginPath(); ctx.arc(sunX, sunY, c.id === 'neon' ? 30 : 44, 0, Math.PI * 2); ctx.fill();
     // Stars for night biomes.
@@ -208,8 +222,8 @@ export class Renderer {
   _road(ctx, race, atSL) {
     const c = race.circuit;
     const p = race.player;
-    const segLen = 6;
-    const count = this.quality === 'low' ? 42 : 58;
+    const segLen = 6.5;
+    const count = this.quality === 'low' ? 36 : 48;
     const startSeg = Math.floor((p.s - 14) / segLen);
     const fogColour = c.id === 'kabut' ? '#b8b4ac' : c.sky[2];
     const fogAmt = c.id === 'kabut' ? 0.85 : 0.42;
@@ -225,7 +239,7 @@ export class Renderer {
       const s0 = seg * segLen, s1 = s0 + segLen;
       const band = Math.abs(seg % 2);
       const fog = clamp((i * segLen - 90) / 260, 0, 1) * fogAmt;
-      const gL0 = atSL(s0, -70), gR0 = atSL(s0, 70), gL1 = atSL(s1, -70), gR1 = atSL(s1, 70);
+      const gL0 = atSL(s0, -42), gR0 = atSL(s0, 42), gL1 = atSL(s1, -42), gR1 = atSL(s1, 42);
       quad(gL1, gR1, gR0, gL0, mix(c.ground[band], fogColour, fog));
       const hw = race.track.halfWidth;
       const rL0 = atSL(s0, -hw - 1.0), rR0 = atSL(s0, hw + 1.0), rL1 = atSL(s1, -hw - 1.0), rR1 = atSL(s1, hw + 1.0);
@@ -383,14 +397,12 @@ export class Renderer {
     const w = 4.6 * u, h = (5 + hash(seed) * 4) * u;
     ctx.fillStyle = '#10101e'; ctx.fillRect(-w / 2, -h, w, h);
     ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, 0.14 * u);
-    ctx.shadowColor = col; ctx.shadowBlur = 0.8 * u;
     ctx.strokeRect(-w / 2 + 0.3 * u, -h + 0.3 * u, w - 0.6 * u, h - 0.6 * u);
     ctx.fillStyle = col;
     ctx.font = `900 ${Math.max(6, 1.05 * u)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     const words = ['SENJA', 'NEON', 'KOPI', 'GP', 'RAMEN', 'HOTEL', '24H'];
     ctx.fillText(words[Math.floor(hash(seed * 7) * words.length)], 0, -h + 1.7 * u);
-    ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(255,214,120,0.85)';
     for (let r = 0; r < 4; r++) for (let cc = 0; cc < 3; cc++) {
       if (hash(seed + r * 10 + cc) > 0.45) ctx.fillRect(-w / 2 + (0.7 + cc * 1.3) * u, -h + (2.6 + r * 1.5) * u, 0.7 * u, 0.9 * u);
@@ -432,9 +444,7 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = Math.max(1, 0.06 * u);
       ctx.beginPath(); ctx.moveTo(x, -h); ctx.lineTo(x, -h + 0.55 * u); ctx.stroke();
       ctx.fillStyle = cols[(i + Math.floor(hash(seed) * 4)) % 4];
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 0.7 * u;
       ctx.beginPath(); ctx.ellipse(x, -h + 1.0 * u, 0.42 * u, 0.52 * u, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
     }
   }
 
@@ -457,9 +467,7 @@ export class Renderer {
     ctx.strokeStyle = '#22222e'; ctx.lineWidth = Math.max(1.5, 0.16 * u);
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -6.2 * u); ctx.stroke();
     ctx.fillStyle = circuit.accent;
-    ctx.shadowColor = circuit.accent; ctx.shadowBlur = 1.1 * u;
     ctx.beginPath(); ctx.arc(0, -6.4 * u, 0.42 * u, 0, Math.PI * 2); ctx.fill();
-    ctx.shadowBlur = 0;
   }
 
   _grandstand(ctx, u, seed) {
@@ -516,10 +524,8 @@ export class Renderer {
     grad.addColorStop(0, '#ff3c78'); grad.addColorStop(0.5, '#ffd23c'); grad.addColorStop(1, '#00c4ff');
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
     ctx.strokeStyle = grad; ctx.lineWidth = Math.max(2, 0.20 * u);
-    ctx.shadowColor = '#ffd23c'; ctx.shadowBlur = 0.7 * u;
     const r = size * 0.22;
     ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, r); ctx.fill(); ctx.stroke();
-    ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffffff';
     ctx.font = `900 ${Math.max(8, 1.15 * u)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
@@ -629,6 +635,7 @@ export class Renderer {
       ctx.beginPath(); ctx.roundRect(wx - ww / 2, wy - wh / 2, ww, wh, ww * 0.32); ctx.fill();
       ctx.fillStyle = '#3a3a48';
       ctx.beginPath(); ctx.ellipse(wx, wy, ww * 0.30, wh * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+      if (w < 30) continue;
       ctx.strokeStyle = '#c8c8d8'; ctx.lineWidth = Math.max(1, w * 0.022);
       const ang = (r.s * 2.2) % (Math.PI * 2);
       for (let k = 0; k < 3; k++) {
@@ -909,10 +916,11 @@ export class Renderer {
     const oy = y + h / 2 + 8 - ((b.minZ + b.maxZ) / 2) * sc;
     ctx.strokeStyle = 'rgba(255,246,232,0.9)'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
     ctx.beginPath();
-    race.track.samples.forEach((pt, i) => {
+    for (let i = 0; i < race.track.samples.length; i += 6) {
+      const pt = race.track.samples[i];
       const px = ox + pt.x * sc, py = oy + pt.z * sc;
       i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-    });
+    }
     ctx.closePath(); ctx.stroke();
     ctx.strokeStyle = race.circuit.accent; ctx.lineWidth = 2;
     ctx.stroke();
@@ -957,10 +965,8 @@ export class Renderer {
     // Start lights.
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = race.countdown <= 3 - i ? '#ff3c3c' : 'rgba(60,40,60,0.8)';
-      ctx.shadowColor = '#ff3c3c'; ctx.shadowBlur = race.countdown <= 3 - i ? 22 : 0;
       ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 76, H * 0.24, 27, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.shadowBlur = 0;
     ctx.font = '900 92px system-ui, sans-serif';
     ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(24,8,44,0.85)';
     const label = n >= 1 ? String(n) : 'GO!';
