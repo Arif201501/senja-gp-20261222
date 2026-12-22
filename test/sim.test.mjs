@@ -45,8 +45,8 @@ function runRace(seed) {
     const targetLat = Math.max(-4.5, Math.min(4.5, -ahead.curve * 150));
     race.step(1 / 60, {
       gas: true,
-      left: p.lat > targetLat + 0.4,
-      right: p.lat < targetLat - 0.4,
+      left: p.lat < targetLat - 0.4,
+      right: p.lat > targetLat + 0.4,
       drift: Math.abs(ahead.curve) > 0.013 && p.speed > 24,
       item: !!p.item,
     });
@@ -68,12 +68,20 @@ check('positions unique', new Set(a.racers.map((r) => r.position)).size === 12);
   const race = new Race({ circuit: CIRCUITS[0], mode: 'trial', playerIndex: 0, seed: 3 });
   race.phase = 'race';
   race.player.speed = 34;
+  // Hold the kart at the sharpest corner so charge rate is corner-fed.
+  let cornerS = 0, maxCurve = 0;
+  race.track.samples.forEach((pt, i) => { if (Math.abs(pt.curve) > maxCurve) { maxCurve = Math.abs(pt.curve); cornerS = i * race.track.ds; } });
   const tiers = [];
-  for (let i = 0; i < 60 * 4; i++) {
-    race.step(1 / 60, { gas: true, right: true, drift: true });
+  for (let i = 0; i < 60 * 5; i++) {
+    race.player.s = cornerS;
+    race.step(1 / 60, { gas: true, left: true, drift: true });
     if (race.player.drift.tier && tiers[tiers.length - 1] !== race.player.drift.tier) tiers.push(race.player.drift.tier);
     race.player.lat = 0; race.player.speed = Math.max(race.player.speed, 30);
   }
+  // Releasing the steering decays charge (no straight-line farming).
+  const chargeBefore = race.player.drift.charge;
+  for (let i = 0; i < 60; i++) { race.player.s = cornerS; race.step(1 / 60, { gas: true, drift: true }); race.player.lat = 0; }
+  check('drift charge decays without steering', race.player.drift.charge < chargeBefore);
   race.step(1 / 60, { gas: true });
   check('drift tiers 1-2-3', tiers.join() === '1,2,3', tiers.join());
   check('drift release boosts', race.player.boostT > 1.5, `${race.player.boostT.toFixed(1)}s`);

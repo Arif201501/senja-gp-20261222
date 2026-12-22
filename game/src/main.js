@@ -94,7 +94,18 @@ $('startBtn').addEventListener('click', () => {
   }
   startRace();
 });
-$('againBtn').addEventListener('click', () => { audio.ensure(); startRace(); });
+$('againBtn').addEventListener('click', () => {
+  audio.ensure();
+  if (state.cup && state.cup.scoredRound === state.cup.round && state.cup.roundPoints) {
+    for (const rp of state.cup.roundPoints) {
+      state.cup.points.set(rp.idx, (state.cup.points.get(rp.idx) || 0) - rp.pts);
+      if (rp.win) state.cup.wins.set(rp.idx, (state.cup.wins.get(rp.idx) || 0) - 1);
+    }
+    state.cup.scoredRound = -1;
+    state.cup.roundPoints = null;
+  }
+  startRace();
+});
 $('menuBtn').addEventListener('click', showMenu);
 $('nextBtn').addEventListener('click', () => {
   audio.ensure();
@@ -122,6 +133,7 @@ function loadGhost(circuit) {
 function startRace() {
   const circuit = CIRCUITS[state.circuitIdx];
   const ghost = state.mode === 'trial' ? loadGhost(circuit) : null;
+  state.ghostAtStart = ghost;
   state.race = new Race({
     circuit,
     mode: state.mode === 'trial' ? 'trial' : 'quick',
@@ -171,8 +183,8 @@ function autopilot(race) {
   const targetLat = Math.max(-4.5, Math.min(4.5, -ahead.curve * 150));
   return {
     gas: true,
-    left: p.lat > targetLat + 0.4,
-    right: p.lat < targetLat - 0.4,
+    left: p.lat < targetLat - 0.4,
+    right: p.lat > targetLat + 0.4,
     drift: Math.abs(ahead.curve) > 0.013 && p.speed > 24,
     item: !!p.item,
   };
@@ -189,7 +201,7 @@ function readInput() {
     if (gp.buttons[2]?.pressed || gp.buttons[3]?.pressed) itemQueued = true;
   }
   const input = {
-    gas: gas || keys.ArrowUp || keys.KeyW || touch.gas || state.autoAccel,
+    gas: gas || keys.ArrowUp || keys.KeyW || touch.gas || (state.autoAccel && state.race?.phase === 'race'),
     brake: brake || keys.ArrowDown || keys.KeyS || touch.brake,
     left: keys.ArrowLeft || keys.KeyA || touch.left || steer < -0.2,
     right: keys.ArrowRight || keys.KeyD || touch.right || steer > 0.2,
@@ -248,6 +260,7 @@ function stepRace(dt, input) {
 }
 
 function onFinish() {
+  if (state.screen !== 'race') return; // menu demo finishing is not a result
   const race = state.race;
   const p = race.player;
   renderer.burst(p.s, p.lat, '#ffd23c', 60);
@@ -257,7 +270,7 @@ function onFinish() {
   state.bannerUntil = performance.now() + 2400;
   if (state.mode === 'trial') {
     const prev = loadGhost(race.circuit);
-    if (!prev || race.time < prev.time) {
+    if (race.ghostRecord.length > 50 && race.time > 20 && (!prev || race.time < prev.time)) {
       try {
         localStorage.setItem(ghostKey(race.circuit), JSON.stringify({
           time: race.time, samples: race.ghostRecord,
@@ -266,12 +279,13 @@ function onFinish() {
       } catch { /* storage full/blocked: race still counts */ }
     }
   }
-  if (state.cup) {
-    race.results().forEach((row, i) => {
-      const racer = race.standings[i];
-      state.cup.points.set(racer.idx, (state.cup.points.get(racer.idx) || 0) + CUP_POINTS[i]);
-      if (i === 0) state.cup.wins.set(racer.idx, (state.cup.wins.get(racer.idx) || 0) + 1);
-    });
+  if (state.cup && state.cup.scoredRound !== state.cup.round) {
+    state.cup.scoredRound = state.cup.round;
+    state.cup.roundPoints = race.results().map((row, i) => ({ idx: race.standings[i].idx, pts: CUP_POINTS[i], win: i === 0 ? 1 : 0 }));
+    for (const rp of state.cup.roundPoints) {
+      state.cup.points.set(rp.idx, (state.cup.points.get(rp.idx) || 0) + rp.pts);
+      if (rp.win) state.cup.wins.set(rp.idx, (state.cup.wins.get(rp.idx) || 0) + 1);
+    }
   }
   state.finishShownAt = performance.now() + 2300;
   audio.stopMusic();
@@ -284,7 +298,7 @@ function showResults() {
   const p = race.player;
   let title, sub, rows;
   if (state.mode === 'trial') {
-    const ghost = loadGhost(race.circuit);
+    const ghost = state.ghostAtStart;
     title = 'TIME TRIAL';
     sub = `${race.circuit.name} · total ${fmtTime(race.time)} · best lap ${fmtTime(p.bestLap)}` +
       (ghost ? ` · ghost ${fmtTime(ghost.time)}` : '');
@@ -331,11 +345,21 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space' || e.code === 'KeyJ') itemQueued = true;
   if (e.code === 'KeyM') audio.setMuted(!audio.muted);
-  if ((e.code === 'KeyP' || e.code === 'Escape') && state.screen === 'race') state.paused = !state.paused;
+  if ((e.code === 'KeyP' || e.code === 'Escape') && state.screen === 'race') {
+    state.paused = !state.paused;
+    if (state.paused) {
+      state.bannerRemaining = Math.max(0, state.bannerUntil - performance.now());
+      audio.stopMusic(); audio.engine(0, false, false);
+    } else {
+      state.bannerUntil = performance.now() + (state.bannerRemaining || 0);
+      if (state.race) audio.startMusic(state.race.circuit.id);
+    }
+  }
   if (e.code === 'KeyR' && state.screen === 'race') startRace();
   if (e.code === 'Enter' && state.screen === 'menu') $('startBtn').click();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; });
 for (const [id, key] of [['tGas', 'gas'], ['tBrake', 'brake'], ['tLeft', 'left'], ['tRight', 'right'], ['tDrift', 'drift'], ['tItem', 'item']]) {
   const el = $(id);
   const on = (e) => { e.preventDefault(); touch[key] = true; audio.ensure(); };
@@ -352,10 +376,10 @@ canvas.addEventListener('pointerdown', () => audio.ensure());
 // minimap and standings all agree), staged in the pack with drift sparks.
 function stageShot(kind) {
   const conf = {
-    cover: { circuit: 0, mode: 'quick', pos: 4, lap: 2, item: 'rocket', driftTier: 3, banner: null },
-    neon: { circuit: 1, mode: 'quick', pos: 7, lap: 3, item: 'turbo2', driftTier: 2, banner: 'FINAL LAP!' },
-    fog: { circuit: 2, mode: 'quick', pos: 2, lap: 2, item: 'shield', driftTier: 1, banner: null },
-    pasar: { circuit: 3, mode: 'trial', pos: 1, lap: 2, item: null, driftTier: 2, banner: null },
+    cover: { circuit: 0, mode: 'quick', pos: 4, lap: 2, item: 'rocket', driftTier: 3, banner: null, speed: 36.5, best: 38.412, last: 39.207, coins: 7 },
+    neon: { circuit: 1, mode: 'quick', pos: 7, lap: 3, item: 'turbo2', driftTier: 2, banner: 'FINAL LAP!', speed: 31.9, best: 44.028, last: 45.611, coins: 4 },
+    fog: { circuit: 2, mode: 'quick', pos: 2, lap: 2, item: 'shield', driftTier: 1, banner: null, speed: 34.7, best: 43.355, last: 44.902, coins: 9 },
+    pasar: { circuit: 3, mode: 'trial', pos: 1, lap: 2, item: null, driftTier: 2, banner: null, speed: 33.8, best: 41.906, last: 42.517, coins: 11 },
   }[kind] || { circuit: 0, mode: 'quick', pos: 4, lap: 2, item: 'rocket', driftTier: 3, banner: null };
   state.mode = conf.mode;
   state.circuitIdx = conf.circuit;
@@ -371,9 +395,9 @@ function stageShot(kind) {
   const len = race.track.length;
   const p = race.player;
   p.s = len * (conf.lap - 1) + len * 0.42;
-  p.lat = 1.4; p.speed = 36.5; p.lap = conf.lap;
-  p.coins = 7; p.bestLap = 38.412; p.lastLap = 39.207;
-  race.time = (conf.lap - 1) * 39.2 + 17.6;
+  p.lat = 1.4; p.speed = conf.speed || 36.5; p.lap = conf.lap;
+  p.coins = conf.coins ?? 7; p.bestLap = conf.best || 38.412; p.lastLap = conf.last || 39.207;
+  race.time = (conf.lap - 1) * (conf.last || 39.2) + 17.6;
   p.lapStart = race.time - 17.6;
   if (conf.item) p.item = ITEMS.find((i) => i.id === conf.item);
   if (conf.driftTier) {
@@ -382,7 +406,7 @@ function stageShot(kind) {
     p.drift.tier = conf.driftTier;
   }
   if (kind === 'fog') { p.slipping = true; p.shield = true; }
-  if (kind === 'pasar') { p.wingsT = 3.2; p.magnetT = 4; p.coins = 11; }
+  if (kind === 'pasar') { p.coins = 11; } // TT has no items: ghost + drift only
   // Place the field around the player so the shot is mid-pack action.
   const others = race.racers.filter((r) => !r.isPlayer);
   const aheadCount = conf.pos - 1;
@@ -446,7 +470,7 @@ function frame(now) {
     let guard = 0;
     while (accumulator >= step && guard++ < 8) {
       accumulator -= step;
-      if (state.screen === 'menu') stepRace(step, autopilot(race));
+      if (state.screen === 'menu') { if (race.phase === 'finished') startDemo(); else stepRace(step, autopilot(race)); }
       else if (state.screen === 'race') stepRace(step, readInput());
       else if (state.screen === 'results') renderer.tick(race, step);
     }
@@ -455,7 +479,7 @@ function frame(now) {
     state.finishShownAt = 0;
     showResults();
   }
-  const bannerOn = state.banner && now < state.bannerUntil;
+  const bannerOn = state.banner && now < state.bannerUntil && race.phase !== 'countdown';
   renderer.draw(race, {
     noHud: state.screen === 'menu',
     banner: bannerOn ? state.banner : null,

@@ -290,7 +290,7 @@ export class Race {
         // Rocket start: throttle pressed inside the final 0.45s window.
         // Holding gas from the first light overheats and bogs the kart.
         if (this._gasHeldSince !== null && this._gasHeldSince <= 0.45) {
-          this.player.boostT = 1.5;
+          this.player.boostT = this.player.data.name === 'CITRA' ? 2.1 : 1.5;
           this.events.push({ type: 'rocketStart' });
         } else if (this._gasHeldSince !== null && this._gasHeldSince > 1.6) {
           this.player.spinT = 0.9;
@@ -306,7 +306,7 @@ export class Race {
 
     for (const r of this.racers) {
       const ctrl = r.isPlayer
-        ? { gas: !!input.gas, brake: !!input.brake, steer: (input.left ? -1 : 0) + (input.right ? 1 : 0), drift: !!input.drift }
+        ? { gas: !!input.gas, brake: !!input.brake, steer: (input.left ? 1 : 0) + (input.right ? -1 : 0), drift: !!input.drift }
         : this._aiInput(r, dt);
       if (r.isPlayer && input.item) this.useItem(r);
       if (r.isPlayer && input.trick && r.airT > 0.25) {
@@ -353,13 +353,19 @@ export class Race {
             if (r.isPlayer) this.events.push({ type: 'driftBoost', tier: r.drift.tier });
           }
           r.drift.active = false; r.drift.charge = 0; r.drift.tier = 0;
-        } else {
-          r.drift.charge += dt * grip * (0.75 + r.data.drift * 0.55);
+        } else if (Math.sign(ctrl.steer) === r.drift.dir && Math.abs(ctrl.steer) > 0.2) {
+          const cornerFactor = clamp(Math.abs(here.curve) / 0.006, 0.3, 1);
+          r.drift.charge += dt * grip * (0.62 + r.data.drift * 0.43) * cornerFactor;
           r.drift.tier = r.drift.charge >= 2.6 ? 3 : r.drift.charge >= 1.5 ? 2 : r.drift.charge >= 0.65 ? 1 : 0;
           r.speed = Math.max(14, r.speed - 1.1 * dt);
+        } else {
+          // Steering released or counter-steering: charge decays, no farming.
+          r.drift.charge = Math.max(0, r.drift.charge - dt * 1.4);
+          r.drift.tier = r.drift.charge >= 2.6 ? 3 : r.drift.charge >= 1.5 ? 2 : r.drift.charge >= 0.65 ? 1 : 0;
         }
       }
-      const steerPower = (5.2 + r.data.handling * 5.4) * grip * speedRatio;
+      const traitGrip = r.data.name === 'LARAS' && this.circuit.weather === 'rain' ? 1.14 : 1;
+      const steerPower = (5.2 + r.data.handling * 5.4) * grip * traitGrip * speedRatio;
       let latVel = ctrl.steer * steerPower;
       if (r.drift.active) latVel = r.drift.dir * steerPower * 0.82 + ctrl.steer * steerPower * 0.35;
       latVel += -here.curve * r.speed * r.speed * 0.0016; // centrifugal push
@@ -380,7 +386,7 @@ export class Race {
           const ds = o.s - r.s;
           if (ds > 5 && ds < 19 && Math.abs(o.lat - r.lat) < 1.7) {
             r.slipT += dt; r.slipping = true;
-            if (r.slipT > 0.85) {
+            if (r.slipT > (r.data.name === 'KIRANA' ? 0.55 : 0.85)) {
               r.boostT = Math.max(r.boostT, 1.3); r.slipT = 0;
               if (r.isPlayer) this.events.push({ type: 'slipstream' });
             }
@@ -449,7 +455,7 @@ export class Race {
     }
     for (const p of this.pads) {
       if (this._near(r, p.s, p.lat, 3.2, 2.0) && r.boostT < 0.7) {
-        r.boostT = 1.15;
+        r.boostT = r.data.name === 'JAYA' ? 1.7 : 1.15;
         if (r.isPlayer) this.events.push({ type: 'pad' });
       }
     }

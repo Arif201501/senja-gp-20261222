@@ -37,7 +37,7 @@
 // of staged mid-race states whose HUD, standings tower, minimap, gaps and
 // lap agree: ?shot=cover (Pantai Senja pack, lap 2, P4, purple sparks),
 // ?shot=neon (rain, final lap, P7), ?shot=fog (P2 slipstream, shield up)
-// and ?shot=pasar (ghost time trial, wings + magnet). shots.json lists
+// and ?shot=pasar (ghost time trial, drift sparks). shots.json lists
 // the exact queries; all four are 1280x720 JPEGs.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.

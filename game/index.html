@@ -21,7 +21,7 @@
   #menu .tag { font-weight: 800; font-size: clamp(12px, 1.55vw, 20px); color: #ffe9c4; text-shadow: 0 2px 8px rgba(0,0,0,.7); margin: .35em 0 1em; max-width: 62ch; }
   .cols { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
   @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
-  .panel { background: rgba(18,9,36,.78); border: 1.5px solid rgba(255,210,60,.35); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .panel { background: rgba(18,9,36,.78); border: 1.5px solid rgba(255,210,60,.35); border-radius: 14px; padding: 11px; margin-bottom: 11px; }
   .panel h2 { font-size: 13px; letter-spacing: .18em; color: #ffd23c; margin-bottom: 10px; }
   .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
   button { font: inherit; cursor: pointer; border: 1.5px solid rgba(255,246,232,.35); background: rgba(58,38,96,.85); color: #fff6e8;
@@ -34,7 +34,7 @@
   .circuits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
   @media (max-width: 820px) { .circuits { grid-template-columns: repeat(2, 1fr); } }
   .circuit { text-align: left; padding: 0; overflow: hidden; border-radius: 12px; }
-  .circuit .art { height: 64px; position: relative; }
+  .circuit .art { height: 50px; position: relative; }
   .circuit .art::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 46%; height: 34px; transform: translateX(-50%) perspective(60px) rotateX(58deg);
     background: repeating-linear-gradient(180deg, #3a3350 0 7px, #443d5c 7px 14px); border-left: 4px solid rgba(255,255,255,.75); border-right: 4px solid rgba(255,255,255,.75); }
   .circuit .meta { padding: 8px 10px 10px; }
@@ -43,7 +43,7 @@
   .racers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
   @media (max-width: 820px) { .racers { grid-template-columns: repeat(4, 1fr); } }
   .racer { padding: 8px 6px; text-align: center; }
-  .racer .helmet { width: 30px; height: 30px; margin: 0 auto 4px; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); position: relative; }
+  .racer .helmet { width: 25px; height: 25px; margin: 0 auto 4px; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); position: relative; }
   .racer .helmet::after { content: ""; position: absolute; left: 12%; right: 12%; top: 42%; height: 22%; background: rgba(20,24,44,.92); border-radius: 4px; }
   .racer b { display: block; font-size: 12px; }
   .racer span { font-size: 10px; color: #cdbfe8; font-weight: 700; display: block; line-height: 1.5; min-height: 15px; }
@@ -77,6 +77,18 @@
   #touch .cluster { display: flex; gap: 10px; pointer-events: none; }
   #touch button { pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; font-size: 22px; background: rgba(24,12,48,.55); backdrop-filter: blur(2px); }
   @media (pointer: coarse) { #touch.on { display: flex; } }
+  @media (orientation: portrait) {
+    #menu, #results { position: fixed; inset: 0; border-radius: 0; z-index: 6; }
+    #touch { padding: 0 8px 10px; }
+    #touch button { width: 52px; height: 52px; font-size: 19px; }
+    #touch .cluster { gap: 7px; }
+  }
+  @media (max-height: 500px) {
+    #menu h1 { font-size: 38px; }
+    .circuits { grid-template-columns: repeat(2, 1fr); }
+    .racers { grid-template-columns: repeat(4, 1fr); }
+    .circuit .art { height: 40px; }
+  }
 </style>
 </head>
 <body>

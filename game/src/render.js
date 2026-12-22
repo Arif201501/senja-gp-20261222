@@ -573,8 +573,12 @@ export class Renderer {
 
   _karts(ctx, race, atSL, opts) {
     const drawList = race.racers.map((r) => ({ r, ghost: false }));
-    if (opts.ghostPos) drawList.push({ r: { ...race.player, s: opts.ghostPos.s, lat: opts.ghostPos.lat }, ghost: true });
+    if (opts.ghostPos) drawList.push({
+      r: { ...race.player, s: opts.ghostPos.s, lat: opts.ghostPos.lat, wingsT: 0, starT: 0, shield: false, boostT: 0, rainT: 0, spinT: 0, airT: 0, drift: { active: false, dir: 0, charge: 0, tier: 0 } },
+      ghost: true,
+    });
     drawList.sort((a, b) => b.r.s - a.r.s);
+    const plateRects = [];
     for (const { r, ghost } of drawList) {
       const airLift = r.airT > 0 ? Math.sin(clamp(1 - r.airT / 0.85, 0, 1) * Math.PI) * 1.5 : 0;
       const base = atSL(r.s, r.lat, 0);
@@ -597,6 +601,9 @@ export class Renderer {
         ctx.textAlign = 'center';
         const label = `${r.position} ${r.data.name}`;
         const tw = ctx.measureText(label).width + 12;
+        const rect = { x: base.x - tw / 2, y: base.y - w * 1.28, w: tw, h: 22 };
+        if (plateRects.some((q) => Math.abs(q.x - rect.x) < (q.w + rect.w) / 2 && Math.abs(q.y - rect.y) < 24)) continue;
+        plateRects.push(rect);
         ctx.fillStyle = 'rgba(16,8,32,0.62)';
         ctx.beginPath(); ctx.roundRect(base.x - tw / 2, base.y - w * 1.28, tw, clamp(0.55 * u, 13, 22), 6); ctx.fill();
         ctx.fillStyle = '#fff6e8';
@@ -666,7 +673,7 @@ export class Renderer {
     ctx.fillStyle = '#241033';
     ctx.font = `900 ${Math.max(7, w * 0.17)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(String(r.idx + 1), 0, -h * 0.24 + w * 0.06);
+    ctx.fillText(String(r.position || r.idx + 1), 0, -h * 0.24 + w * 0.06);
     // Spoiler on struts.
     ctx.fillStyle = '#1d1d2b';
     ctx.fillRect(-w * 0.30, -h * 0.62, w * 0.07, h * 0.24);
@@ -790,7 +797,7 @@ export class Renderer {
     const p = race.player;
     ctx.textAlign = 'left';
     // Position + gaps, top left.
-    this._panel(ctx, 16, 14, 196, 96);
+    this._panel(ctx, 16, 14, 196, 104);
     ctx.fillStyle = '#ffd23c';
     ctx.font = '900 54px system-ui, sans-serif';
     ctx.fillText(race.mode === 'trial' ? 'TT' : `${p.position}`, 30, 72);
@@ -803,8 +810,9 @@ export class Renderer {
       const aheadR = race.standings[p.position - 2];
       const behindR = race.standings[p.position];
       const gapTxt = (label, r) => r ? `${label} ${r.data.name} ${Math.abs(r.s - p.s).toFixed(0)}m` : `${label} —`;
-      ctx.fillText(gapTxt('▲', aheadR), 30, 94);
-      ctx.fillText(gapTxt('▼', behindR), 118, 94);
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillText(gapTxt('▲', aheadR), 30, 90);
+      ctx.fillText(gapTxt('▼', behindR), 30, 106);
     } else {
       const g = race.ghostAt(race.time);
       ctx.fillText(g ? `Ghost ${g.s >= p.s ? '+' : ''}${(p.s - g.s).toFixed(0)}m` : 'No ghost yet', 30, 94);
@@ -849,7 +857,12 @@ export class Renderer {
       ctx.fillText('ROLLING…', 72, H - 34);
     } else if (p.item) {
       drawItemIcon(ctx, p.item.id, 72, H - 84, 56);
-      ctx.fillStyle = '#ffd23c'; ctx.font = '900 14px system-ui, sans-serif';
+      ctx.fillStyle = '#ffd23c';
+      let nameSize = 14;
+      ctx.font = `900 ${nameSize}px system-ui, sans-serif`;
+      while (ctx.measureText(p.item.name.toUpperCase()).width > 102 && nameSize > 9) {
+        nameSize--; ctx.font = `900 ${nameSize}px system-ui, sans-serif`;
+      }
       ctx.fillText(p.item.name.toUpperCase(), 72, H - 36);
     } else {
       ctx.strokeStyle = 'rgba(255,246,232,0.35)'; ctx.lineWidth = 2;
@@ -933,10 +946,13 @@ export class Renderer {
     for (const r of race.racers) if (!r.isPlayer) dot(r.s, r.lat, r.data.kart, 3.6);
     dot(race.player.s, race.player.lat, '#ffffff', 5.5);
     dot(race.player.s, race.player.lat, '#ff5a3c', 3.6);
-    ctx.fillStyle = '#cdbfe8';
     ctx.font = '800 12px system-ui, sans-serif';
+    const labelW = ctx.measureText(race.circuit.name).width + 14;
+    ctx.fillStyle = 'rgba(18,9,36,0.88)';
+    ctx.beginPath(); ctx.roundRect(x + w / 2 - labelW / 2, y + h - 21, labelW, 16, 5); ctx.fill();
+    ctx.fillStyle = '#cdbfe8';
     ctx.textAlign = 'center';
-    ctx.fillText(race.circuit.name, x + w / 2, y + h - 8);
+    ctx.fillText(race.circuit.name, x + w / 2, y + h - 9);
     ctx.textAlign = 'left';
   }
 
