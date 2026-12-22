@@ -80,6 +80,8 @@
   @media (orientation: portrait) {
     #menu, #results { position: fixed; inset: 0; border-radius: 0; z-index: 6; }
     #touch { position: fixed; left: 0; right: 0; bottom: 22px; padding: 0 8px; z-index: 5; }
+    #menu { padding-bottom: 96px; }
+    #startBtn { position: fixed; left: 14px; right: 14px; bottom: 14px; width: auto; z-index: 7; }
     #wrap { place-items: start center; }
     #stage { margin-top: 12vh; }
     #touch button { width: 52px; height: 52px; font-size: 19px; }
@@ -95,7 +97,7 @@
     .circuit .art { height: 34px; }
     .panel { padding: 8px; margin-bottom: 8px; }
     #startBtn { padding: 10px; font-size: 17px; }
-    .controlsPanel, .itemsPanel { display: none; }
+    #startBtn { position: static; }
     .btnrow button { padding: 6px 9px; font-size: 12.5px; }
     label.check { margin-top: 6px; font-size: 12.5px; }
   }
