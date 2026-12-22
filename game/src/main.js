@@ -94,8 +94,7 @@ $('startBtn').addEventListener('click', () => {
   }
   startRace();
 });
-$('againBtn').addEventListener('click', () => {
-  audio.ensure();
+function unscoreCupRound() {
   if (state.cup && state.cup.scoredRound === state.cup.round && state.cup.roundPoints) {
     for (const rp of state.cup.roundPoints) {
       state.cup.points.set(rp.idx, (state.cup.points.get(rp.idx) || 0) - rp.pts);
@@ -104,8 +103,8 @@ $('againBtn').addEventListener('click', () => {
     state.cup.scoredRound = -1;
     state.cup.roundPoints = null;
   }
-  startRace();
-});
+}
+$('againBtn').addEventListener('click', () => { audio.ensure(); unscoreCupRound(); startRace(); });
 $('menuBtn').addEventListener('click', showMenu);
 $('nextBtn').addEventListener('click', () => {
   audio.ensure();
@@ -355,7 +354,7 @@ window.addEventListener('keydown', (e) => {
       if (state.race) audio.startMusic(state.race.circuit.id);
     }
   }
-  if (e.code === 'KeyR' && state.screen === 'race') startRace();
+  if (e.code === 'KeyR' && state.screen === 'race') { unscoreCupRound(); startRace(); }
   if (e.code === 'Enter' && state.screen === 'menu') $('startBtn').click();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -487,7 +486,7 @@ function frame(now) {
     paused: state.paused,
     ghostPos: race.mode === 'trial' ? race.ghostAt(race.time) : null,
   });
-  if (state.screen === 'race') {
+  if (state.screen === 'race' && !state.paused) {
     audio.engine(Math.abs(race.player.speed) / 46, race.phase === 'race', race.player.drift.active);
   }
 }
